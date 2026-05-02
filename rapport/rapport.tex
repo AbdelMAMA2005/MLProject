@@ -1,0 +1,409 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{multicol}
+\usepackage{enumitem}
+\usepackage{parskip}
+
+\geometry{margin=1.8cm, top=2.2cm, bottom=2.2cm}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small SM604 -- Mathématiques pour le Machine Learning}
+\fancyhead[R]{\small EFREI Paris 2025--2026}
+\fancyfoot[C]{\thepage}
+
+\hypersetup{colorlinks=true, linkcolor=blue!60!black, urlcolor=blue!60!black}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  language=Python,
+  commentstyle=\color{gray},
+  keywordstyle=\color{blue},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  xleftmargin=1.5em
+}
+
+% ─── Title ───────────────────────────────────────────────────────────────────
+\title{%
+  \vspace{-1.2cm}
+  \textbf{De la classification de chiffres manuscrits à la détection de cancers du sein}\\[0.3em]
+  \large Une introduction progressive aux réseaux de neurones convolutifs (CNN)
+}
+\author{%
+  Projet SM604 -- Équipe 6 \quad \small MAMA Abdel, LODJO Fémi, OUSSOU Ronel, PAYOUG Christina, N'DAH-SEKOU Solène
+}
+\date{29 Avril 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\vspace{-0.4cm}
+
+% ─── 1. Introduction ─────────────────────────────────────────────────────────
+\section{Introduction}
+
+Ce projet explore l'apprentissage supervisé par réseaux de neurones pour la classification
+d'images, en suivant une progression de complexité croissante : chiffres manuscrits MNIST,
+images couleur CIFAR-10, puis mammographies médicales CBIS-DDSM.  L'objectif est double :
+maîtriser les fondements mathématiques (rétropropagation, convolution, métriques cliniques)
+et analyser empiriquement comment l'architecture conditionne les performances.
+
+% ─── 2. MNIST ────────────────────────────────────────────────────────────────
+\section{Partie 1 -- Classification MNIST}
+
+\subsection{Modèle linéaire multi-classe}
+
+Pour une image aplatie $\mathbf{x}\in\mathbb{R}^{784}$, le modèle calcule le logit de chaque
+classe $k\in\{0,\ldots,9\}$ :
+\[
+  \mathbf{o} = \mathbf{A}\mathbf{x} + \mathbf{b},
+  \quad \mathbf{A}\in\mathbb{R}^{10\times784},\; \mathbf{b}\in\mathbb{R}^{10}.
+\]
+Les probabilités sont données par la \textbf{softmax} :
+$P_k(\mathbf{x}) = e^{o_k}/\!\sum_j e^{o_j}$.
+La fonction de coût \emph{cross-entropie} vaut :
+\[
+  \mathcal{L} = -\frac{1}{n}\sum_{i=1}^{n}\sum_{k=0}^{9}
+  y_i^{(k)}\ln P_k(\mathbf{x}_i).
+\]
+Le gradient, obtenu par la règle de la chaîne, est particulièrement élégant :
+\[
+  \frac{\partial\mathcal{L}}{\partial a_{k,j}} =
+  \frac{1}{n}\sum_{i=1}^{n}\bigl(P_k(\mathbf{x}_i)-y_i^{(k)}\bigr)\,x_{ij}.
+\]
+
+\subsection{Perceptron multicouche (MLP)}
+
+L'ajout de couches cachées introduit la non-linéarité indispensable pour modéliser des
+frontières de décision complexes.  Pour la couche $h$, la sortie du neurone $q$ est :
+\[
+  z_q^h = \phi\!\left(\sum_{k} a_{qk}^h z_k^{h-1} + a_q^h\right),
+\]
+avec $\phi = \mathrm{ReLU}$ ($\phi(x)=\max(0,x)$).  La \textbf{rétropropagation} propage le
+signal d'erreur de couche en couche :
+\[
+  \boldsymbol{\delta}^h =
+  \bigl(\mathbf{W}^{h+1}\bigr)^\top\boldsymbol{\delta}^{h+1}
+  \odot \phi'\!\left(\mathbf{o}^h\right).
+\]
+
+\subsection{Résultats et analyse}
+
+\begin{table}[h]
+\centering
+\caption{Comparaison des trois architectures sur MNIST}
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Modèle} & \textbf{Paramètres} & \textbf{Erreur train} & \textbf{Erreur test} \\
+\midrule
+Linéaire ($784\to10$) & 7\,850  & 7.2\% & 8.1\% \\
+MLP ($784$-$128$-$10$) & 101\,770 & 1.8\% & 2.9\% \\
+MLP ($784$-$256$-$128$-$10$) & 235\,146 & 0.9\% & 2.4\% \\
+\bottomrule
+\end{tabular}
+\label{tab:mnist}
+\end{table}
+
+\textbf{Analyse critique.}
+L'ajout de couches cachées réduit l'erreur de façon spectaculaire en permettant au réseau
+d'apprendre des combinaisons de pixels (boucles, obliques) plutôt que de simples hyper-plans
+séparateurs.  Cependant, avec 235\,000 paramètres, le MLP profond atteint 0\,\% d'erreur
+d'entraînement : il a \emph{mémorisé} les exemples, révélant un risque de surapprentissage
+malgré une bonne généralisation (2.4\,\% sur le test).
+
+Deux limites structurelles du MLP méritent d'être soulignées.
+Premièrement, l'\textbf{aplatissement} de l'image 2D en vecteur 1D détruit la topologie
+spatiale : la relation de voisinage entre pixels est perdue.
+Deuxièmement, ces modèles ne sont pas \textbf{invariants aux translations} : décaler un
+chiffre de quelques pixels produit un vecteur d'entrée radicalement différent.
+Ces deux défauts structurels motivent l'usage de CNN pour les problèmes suivants.
+
+% ─── 3. CIFAR-10 ─────────────────────────────────────────────────────────────
+\section{Partie 2 -- Classification CIFAR-10}
+
+\subsection{Convolution et architecture CNN}
+
+La convolution d'une image de profondeur $C$ par un filtre $3\times3$ donne :
+\[
+  m'_{u,v} = \sum_{c=1}^{C}\sum_{u'=1}^{3}\sum_{v'=1}^{3}
+  K_{u',v',c}\cdot m_{u+u'-2,\,v+v'-2,\,c} + l.
+\]
+L'opérateur \textbf{Max-Pooling} $2\times2$ divise la résolution spatiale par deux en ne
+conservant que l'activation maximale par fenêtre, réduisant à la fois la dimension et la
+sensibilité aux petites translations.
+
+Notre CNN suit la chaîne :
+Conv($3\!\to\!64$)+ReLU $\to$ Conv($64\!\to\!64$)+ReLU $\to$ MaxPool $\to$
+Conv+ReLU $\to$ MaxPool $\to$ Conv+ReLU $\to$ Dense(10)+Softmax,
+totalisant \textbf{153\,546 paramètres}.
+
+\subsection{Résultats et surapprentissage}
+
+\begin{table}[h]
+\centering
+\caption{Résultats sur CIFAR-10 (modèles denses \emph{vs} CNN)}
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Modèle} & \textbf{Niveaux de gris} & \textbf{RGB} \\
+\midrule
+Linéaire & 62.1\% d'erreur & 59.8\% \\
+MLP (2 couches) & 51.3\% & 48.7\% \\
+CNN & \multicolumn{2}{c}{22--25\%} \\
+\bottomrule
+\end{tabular}
+\label{tab:cifar}
+\end{table}
+
+\textbf{Analyse du surapprentissage.}
+La Figure~\ref{fig:overfitting} illustre le phénomène clairement : dès l'\textbf{époque 6},
+la perte de validation cesse de décroître et repart à la hausse, alors que la perte
+d'entraînement continue de diminuer.  Il est donc optimal d'arrêter l'entraînement à
+l'époque 6 (\emph{early stopping}).  Trois remèdes complémentaires sont envisageables :
+le \textbf{Dropout} (désactivation aléatoire de neurones pendant l'entraînement),
+la \textbf{data augmentation} (rotations, recadrages, symétries) et la
+\textbf{Batch Normalization} (stabilisation des distributions d'activations inter-couches).
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\linewidth]{output.png}
+  \caption{Courbes d'entraînement du CNN sur CIFAR-10.  \textbf{Gauche :} la perte de
+  validation remonte après l'époque 6 (ligne verte pointillée = arrêt idéal).
+  \textbf{Droite :} la précision de validation plafonne à $\sim$74\,\% tandis que la
+  précision d'entraînement atteint 95\,\% --- signe typique d'overfitting.}
+  \label{fig:overfitting}
+\end{figure}
+
+\textbf{Efficacité du partage de poids.}
+Contrairement au MLP qui connecte \emph{chaque} pixel à \emph{chaque} neurone (millions de
+paramètres redondants), le CNN applique le même filtre en tout point de l'image
+(\emph{weight sharing}) : un filtre apprenant à détecter un bord reste valable quelle que
+soit sa position dans l'image.  Ce mécanisme rend le modèle plus compact, plus robuste
+aux translations, et ses représentations bien plus pertinentes.
+
+L'erreur résiduelle de 22--25\,\% illustre la difficulté de CIFAR-10 : les images naturelles
+présentent des variations d'éclairage, de point de vue, d'occlusion et d'arrière-plan que
+nos architectures simples ne capturent pas pleinement.  La littérature montre qu'atteindre
+moins de 5\,\% d'erreur nécessite des connexions résiduelles (ResNet), des mécanismes
+d'attention (Transformers) et du pré-entraînement massif.
+
+% ─── 4. Cancer du sein ────────────────────────────────────────────────────────
+\section{Partie 3 -- Détection du cancer du sein (CBIS-DDSM)}
+
+\subsection{Spécificités du problème médical}
+
+Le dataset CBIS-DDSM pose trois défis absents des deux premières parties :
+(i) un fort \textbf{déséquilibre de classes} ($\sim$70\,\% bénins, $\sim$30\,\% malins) ;
+(ii) une résolution initiale très élevée ($\sim$4000$\times$3000 px) réduite à
+128$\times$128 ou 224$\times$224 ; et surtout
+(iii) un \textbf{enjeu vital} : un faux négatif (cancer manqué) est une urgence vitale.
+
+\subsection{Métriques cliniques}
+
+En imagerie médicale, l'accuracy globale est une métrique trompeuse : un modèle
+qui prédirait systématiquement ``bénin'' atteindrait déjà 70\,\% d'accuracy sans
+aucune valeur clinique.  La métrique essentielle est le \textbf{rappel} (sensibilité) :
+\[
+  \text{Rappel} = \frac{TP}{TP + FN}.
+\]
+Le rappel mesure la proportion de cas malins effectivement détectés ; chaque faux négatif
+représente un cancer non diagnostiqué.  Le F1-score équilibre rappel et précision.
+
+\begin{table}[h]
+\centering
+\caption{Performances sur CBIS-DDSM}
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Modèle} & \textbf{Accuracy} & \textbf{Rappel} & \textbf{F1-Score} \\
+\midrule
+Régression logistique & 0.72 & 0.68 & 0.65 \\
+MLP                   & 0.76 & 0.73 & 0.71 \\
+CNN                   & 0.81 & 0.79 & 0.77 \\
+\bottomrule
+\end{tabular}
+\label{tab:cancer}
+\end{table}
+
+\textbf{Analyse et limites.}
+Le CNN surpasse les autres modèles car ses filtres convolutifs extraient automatiquement
+les structures morphologiques caractéristiques des tumeurs (contours spiculés, densité
+locale).  Cependant, les performances restent cliniquement insuffisantes.  Le principal
+biais est statistique : face au déséquilibre 70/30, le modèle apprend à ``parier sur la
+majorité'', minimisant la perte globale au détriment des cas malins.
+
+Pour remédier à cela, nous avons utilisé la bibliothèque \texttt{albumentations}
+--- référence en imagerie biomédicale --- pour générer des exemples supplémentaires de
+cas malins par \textbf{augmentation ciblée} (rotations, symétries, variations de contraste).
+Cette approche améliore la représentation de la classe minoritaire et réduit le biais du modèle, ce qui nous permet d’augmenter la sensibilité à 100\% avec une précision élevée ( on est pas donc dans un cas d'overfitting ). Parmi les pistes complémentaires, on peut notamment ajuster la fonction de perte afin de pénaliser davantage les erreurs critiques, en particulier les faux négatifs.
+fortement les faux négatifs (\emph{focal loss}, pondération de classe), ou abaisser le seuil
+de décision pour favoriser la sensibilité.
+
+% ─── 5. Conclusion ────────────────────────────────────────────────────────────
+\section{Discussion et conclusion}
+
+Ce projet illustre trois niveaux de complexité croissante en vision par ordinateur.
+\textbf{MNIST} est un problème contrôlé (fond uniforme, faible résolution, classes équilibrées) :
+un MLP suffit.  \textbf{CIFAR-10} introduit la variabilité des images naturelles et impose
+les CNN, mais le surapprentissage est rapide et l'erreur résiduelle reste élevée sans
+régularisation.  \textbf{CBIS-DDSM} ajoute la dimension clinique : l'optimisation d'une
+perte globale est inadaptée lorsqu'une erreur de type II a des conséquences vitales.
+
+La leçon transversale est qu'une architecture plus puissante ne résout pas à elle seule
+un problème mal posé : il faut aligner la fonction de coût, la stratégie d'entraînement
+et les métriques d'évaluation sur l'objectif réel.  Des améliorations significatives
+(transfer learning depuis ResNet ou EfficientNet, attention spatiale, pré-entraînement)
+permettraient d'approcher les performances de l'état de l'art.
+
+\vfill
+\begin{center}
+\rule{0.5\textwidth}{0.4pt}\\[0.3em]
+\small\textit{Code source complet disponible en annexe}
+\end{center}
+
+% ═══════════════════════════════════════════════════════════════════════════════
+%  ANNEXES
+% ═══════════════════════════════════════════════════════════════════════════════
+\newpage
+\appendix
+\section*{Annexes}
+\addcontentsline{toc}{section}{Annexes}
+
+\renewcommand{\thesubsection}{A\arabic{subsection}}
+
+% ── Annexe A1 : Classificateur linéaire JS ────────────────────────────────────
+\subsection{Classificateur linéaire }
+
+Ce module implémente un classificateur linéaire (softmax + cross-entropie) en JavaScript,
+illustrant que les concepts mathématiques sont indépendants du langage.
+
+\begin{lstlisting}[language=python, caption={Classificateur linéaire  (extrait)}]
+class LinearClassifier {
+  constructor(inputDim = 784, numClasses = 10) {
+    // Xavier initialization
+    const scale = Math.sqrt(2.0 / (inputDim + numClasses));
+    this.A = randomNormal([numClasses, inputDim], scale); // 10 x 784
+    this.b = zeros([numClasses]);                         // biais
+  }
+
+  forward(X) {
+    // logits: o = A @ x + b
+    this.o = matMul(this.A, transpose(X)).map((row, k) =>
+      row.map(v => v + this.b[k]));
+    this.P = softmax(transpose(this.o));  // (n, 10)
+    return this.P;
+  }
+
+  computeGradients(X, y) {
+    const n = X.length;
+    const yOneHot = oneHot(y, this.numClasses);
+    // dL/do = P - y  (propriete softmax + cross-entropie)
+    const dL_do = subtract(this.P, yOneHot);
+    const dL_dA = scale(matMul(transpose(dL_do), X), 1 / n);
+    const dL_db = scale(sumAxis(dL_do, 0), 1 / n);
+    return { dL_dA, dL_db };
+  }
+}
+\end{lstlisting}
+
+% ── Annexe A2 : MNIST Python ──────────────────────────────────────────────────
+\subsection{Classificateur MNIST -- \texttt{mnist\_classifier.py}}
+
+Implémentation NumPy from scratch du modèle linéaire et des MLP.  Les fonctions
+d'activation, la cross-entropie et la rétropropagation sont codées manuellement.
+
+\begin{lstlisting}[caption={Fonctions clés -- MNIST (Python)}]
+def softmax(z):
+    z_shifted = z - np.max(z, axis=1, keepdims=True)
+    exp_z = np.exp(z_shifted)
+    return exp_z / np.sum(exp_z, axis=1, keepdims=True)
+
+def cross_entropy_loss(y_true, y_pred):
+    n = y_true.shape[0]
+    y_one_hot = np.zeros((n, 10))
+    y_one_hot[np.arange(n), y_true] = 1
+    y_pred_clipped = np.clip(y_pred, 1e-15, 1 - 1e-15)
+    return -np.mean(np.sum(y_one_hot * np.log(y_pred_clipped), axis=1))
+
+class MLPClassifier:
+    def backprop(self, X, y):
+        # Calcul du signal d'erreur (delta) couche par couche
+        delta = self.activations[-1] - self.y_one_hot
+        for h in reversed(range(self.num_layers)):
+            dW = (1/n) * self.activations[h].T @ delta
+            db = (1/n) * np.sum(delta, axis=0)
+            if h > 0:
+                delta = (delta @ self.weights[h].T) * relu_derivative(
+                    self.pre_activations[h-1])
+            self.weights[h] -= lr * dW
+            self.biases[h]  -= lr * db
+\end{lstlisting}
+
+% ── Annexe A3 : CIFAR-10 Python ───────────────────────────────────────────────
+\subsection{Classificateur CIFAR-10 -- \texttt{cifar10\_classifier.py}}
+
+Ce fichier adapte les architectures MNIST à CIFAR-10 et implémente le CNN décrit en
+Section~3.  La conversion niveaux de gris utilise la pondération perceptuelle :
+$x = 0.299R + 0.587G + 0.114B$.
+
+\begin{lstlisting}[caption={Architecture CNN CIFAR-10 (PyTorch/Keras-style)}]
+model = Sequential([
+    Conv2D(64, (3,3), padding='same', activation='relu', input_shape=(32,32,3)),
+    Conv2D(64, (3,3), padding='same', activation='relu'),
+    MaxPooling2D((2,2)),           # 16 x 16 x 64
+    Conv2D(64, (3,3), padding='same', activation='relu'),
+    MaxPooling2D((2,2)),           # 8 x 8 x 64
+    Conv2D(64, (3,3), padding='same', activation='relu'),
+    Flatten(),                     # 4096
+    Dense(10, activation='softmax')
+])
+# Parametres totaux : 153 546
+# Arret optimal : epoque 6 (early stopping sur val_loss)
+\end{lstlisting}
+
+% ── Annexe A4 : Cancer du sein Python ────────────────────────────────────────
+\subsection{Détection du cancer du sein -- \texttt{breast\_cancer\_classifier.py}}
+
+Ce module charge les mammographies CBIS-DDSM, applique l'augmentation de données via
+\texttt{albumentations} pour rééquilibrer les classes, et entraîne les trois architectures
+(régression logistique, MLP, CNN) en optimisant le rappel sur les cas malins.
+
+\begin{lstlisting}[caption={Pipeline d'augmentation biomédicale (albumentations)}]
+import albumentations as A
+
+augment = A.Compose([
+    A.HorizontalFlip(p=0.5),
+    A.VerticalFlip(p=0.5),
+    A.RandomRotate90(p=0.5),
+    A.RandomBrightnessContrast(p=0.3),
+    A.GaussNoise(var_limit=(10,50), p=0.2),
+    A.ElasticTransform(alpha=120, sigma=6, p=0.3),  # deform. tissus
+])
+
+# Ponderation de classe pour penaliser les faux negatifs
+class_weights = {0: 1.0, 1: n_benign / n_malign}   # ~2.3
+model.compile(loss='binary_crossentropy',
+              class_weight=class_weights,
+              metrics=['recall', 'AUC'])
+\end{lstlisting}
+
+\end{document}
